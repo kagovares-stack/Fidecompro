@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <actions>
+    <!-- Run: abre el CLIENTE (se puede ejecutar varias veces para tener varios clientes) -->
     <action>
         <actionName>run</actionName>
         <packagings>
@@ -33,6 +34,22 @@
             <exec.mainClass>com.fidecompro.Main</exec.mainClass>
             <exec.executable>java</exec.executable>
             <jpda.listen>true</jpda.listen>
+        </properties>
+    </action>
+    <!-- Clic derecho en el proyecto > Run Maven > Ejecutar servidor (se abre primero y una sola vez) -->
+    <action>
+        <actionName>CUSTOM-servidor</actionName>
+        <displayName>Ejecutar servidor</displayName>
+        <goals>
+            <goal>process-classes</goal>
+            <goal>org.codehaus.mojo:exec-maven-plugin:3.1.0:exec</goal>
+        </goals>
+        <properties>
+            <exec.vmArgs></exec.vmArgs>
+            <exec.args>${exec.vmArgs} -classpath %classpath ${exec.mainClass} ${exec.appArgs}</exec.args>
+            <exec.appArgs></exec.appArgs>
+            <exec.mainClass>com.fidecompro.servidor.MainServidor</exec.mainClass>
+            <exec.executable>java</exec.executable>
         </properties>
     </action>
 </actions>

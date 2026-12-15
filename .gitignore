@@ -3,7 +3,12 @@ target/
 nbproject/private/
 nb-configuration.xml
 
-# Datos generados al ejecutar la aplicacion (solo la carpeta de la raiz, no el paquete datos)
+# Generados al ejecutar la aplicacion: base de datos Java DB, su bitacora
+# y los archivos de las facturas exportadas
+/basedatos-fidecompro/
+/derby.log
+/facturas/
+# Archivos serializados del avance 2 (ya no se usan)
 /datos/
 
 # Sistema

@@ -1,9 +1,11 @@
 package com.fidecompro.vista;
 
-import com.fidecompro.datos.Sistema;
+import com.fidecompro.cliente.ConexionServidor;
 import com.fidecompro.hilos.HiloMonitorInventario;
 import com.fidecompro.modelo.Producto;
 import com.fidecompro.modelo.Usuario;
+import com.fidecompro.red.Resumen;
+import java.io.IOException;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
@@ -24,23 +26,27 @@ import javax.swing.SwingUtilities;
 
 // HU-02: menu principal con cierre de sesion. Las opciones dependen del rol (polimorfismo).
 // HU-08: los administradores ven las alertas de stock bajo que genera HiloMonitorInventario.
+// HU-09 a HU-12: acceso a la facturacion y al historial de facturas.
 public class VentanaMenuPrincipal extends VentanaBase {
 
     private static final int INTERVALO_MONITOR_SEGUNDOS = 30;
 
-    private final Sistema sistema;
+    private final ConexionServidor servidor;
     private final Usuario usuario;
     private HiloMonitorInventario monitor;
 
     private JLabel valorClientes;
     private JLabel valorProductos;
     private JLabel valorStockBajo;
+    private JLabel valorFacturasHoy;
+    private JLabel tituloFacturasHoy;
+    private JLabel etiquetaVentasHoy;
     private JPanel listaAlertas;
     private JLabel etiquetaRevision;
 
-    public VentanaMenuPrincipal(Sistema sistema, Usuario usuario) {
+    public VentanaMenuPrincipal(ConexionServidor servidor, Usuario usuario) {
         super("Menú principal");
-        this.sistema = sistema;
+        this.servidor = servidor;
         this.usuario = usuario;
         initComponents();
         actualizarResumen();
@@ -54,32 +60,39 @@ public class VentanaMenuPrincipal extends VentanaBase {
 
         JButton botonCerrarSesion = Estilo.botonSecundario("Cerrar sesión");
         botonCerrarSesion.addActionListener(evt -> botonCerrarSesionActionPerformed());
-        add(Estilo.encabezado(usuario.getNombre() + " (" + usuario.getRol() + ")", botonCerrarSesion),
-                BorderLayout.NORTH);
+        add(Estilo.encabezado(usuario.getNombre() + " (" + usuario.getRol() + ") - servidor "
+                + servidor.getServidor(), botonCerrarSesion), BorderLayout.NORTH);
 
         JPanel opciones = new JPanel(new GridLayout(0, 2, 20, 20));
         opciones.setOpaque(false);
         opciones.add(crearOpcion("Nueva factura", "Facturar a un cliente y exportar el archivo", true,
-                evt -> Estilo.exito(this, "La facturación (HU-09 a HU-11) estará disponible en el próximo avance.")));
+                evt -> abrirModulo(new VentanaFactura(servidor, this::alVolverDelModulo))));
+        opciones.add(crearOpcion("Historial de facturas", usuario.puedeVerTodasLasFacturas()
+                ? "Consultar y reimprimir todas las facturas" : "Consultar y reimprimir mis facturas", false,
+                evt -> abrirModulo(new VentanaHistorial(servidor, this::alVolverDelModulo))));
         opciones.add(crearOpcion("Clientes", "Registrar, buscar y editar clientes", false,
-                evt -> abrirModulo(new VentanaClientes(sistema, this::alVolverDelModulo))));
+                evt -> abrirModulo(new VentanaClientes(servidor, this::alVolverDelModulo))));
         if (usuario.puedeGestionarInventario()) {
             opciones.add(crearOpcion("Productos e inventario", "Catálogo por tipo y entradas de mercadería", false,
-                    evt -> abrirModulo(new VentanaProductos(sistema, this::alVolverDelModulo))));
+                    evt -> abrirModulo(new VentanaProductos(servidor, this::alVolverDelModulo))));
         }
         if (usuario.puedeGestionarUsuarios()) {
             opciones.add(crearOpcion("Usuarios", "Crear y desactivar usuarios del sistema", false,
-                    evt -> abrirModulo(new VentanaUsuarios(sistema, usuario, this::alVolverDelModulo))));
+                    evt -> abrirModulo(new VentanaUsuarios(servidor, usuario, this::alVolverDelModulo))));
         }
 
-        valorClientes = new JLabel();
-        valorProductos = new JLabel();
-        valorStockBajo = new JLabel();
-        JPanel resumen = new JPanel(new GridLayout(1, 3, 20, 0));
+        valorClientes = new JLabel("-");
+        valorProductos = new JLabel("-");
+        valorStockBajo = new JLabel("-");
+        valorFacturasHoy = new JLabel("-");
+        tituloFacturasHoy = Estilo.textoSecundario(usuario.puedeVerTodasLasFacturas()
+                ? "Facturas de hoy" : "Mis facturas hoy");
+        JPanel resumen = new JPanel(new GridLayout(1, 4, 16, 0));
         resumen.setOpaque(false);
-        resumen.add(crearIndicador("Clientes registrados", valorClientes));
-        resumen.add(crearIndicador("Productos en inventario", valorProductos));
-        resumen.add(crearIndicador("Productos con stock bajo", valorStockBajo));
+        resumen.add(crearIndicador(Estilo.textoSecundario("Clientes"), valorClientes));
+        resumen.add(crearIndicador(Estilo.textoSecundario("Productos"), valorProductos));
+        resumen.add(crearIndicador(Estilo.textoSecundario("Con stock bajo"), valorStockBajo));
+        resumen.add(crearIndicador(tituloFacturasHoy, valorFacturasHoy));
 
         JPanel principal = Estilo.columna(24,
                 Estilo.columna(4, Estilo.titulo("Hola, " + usuario.getNombre(), 28),
@@ -105,7 +118,7 @@ public class VentanaMenuPrincipal extends VentanaBase {
         etiquetaRevision = Estilo.textoSecundario("Revisando inventario...");
 
         JButton botonInventario = Estilo.botonSecundario("Ir a inventario");
-        botonInventario.addActionListener(evt -> abrirModulo(new VentanaProductos(sistema, this::alVolverDelModulo)));
+        botonInventario.addActionListener(evt -> abrirModulo(new VentanaProductos(servidor, this::alVolverDelModulo)));
 
         JPanel panel = Estilo.tarjeta(Estilo.ROJO_CLARO);
         panel.setLayout(new BorderLayout(0, 14));
@@ -120,8 +133,9 @@ public class VentanaMenuPrincipal extends VentanaBase {
 
     // HU-08: el hilo corre en segundo plano y entrega cada revision a la ventana
     private void iniciarMonitor() {
-        monitor = new HiloMonitorInventario(sistema.getInventario(), INTERVALO_MONITOR_SEGUNDOS,
-                productos -> SwingUtilities.invokeLater(() -> mostrarAlertas(productos)));
+        monitor = new HiloMonitorInventario(servidor, INTERVALO_MONITOR_SEGUNDOS,
+                productos -> SwingUtilities.invokeLater(() -> mostrarAlertas(productos)),
+                mensaje -> SwingUtilities.invokeLater(() -> etiquetaRevision.setText("Sin conexión con el servidor")));
         Thread hilo = new Thread(monitor, "monitor-inventario");
         hilo.setDaemon(true);
         hilo.start();
@@ -177,13 +191,18 @@ public class VentanaMenuPrincipal extends VentanaBase {
         return opcion;
     }
 
-    private JPanel crearIndicador(String titulo, JLabel valor) {
+    private JPanel crearIndicador(JLabel titulo, JLabel valor) {
         valor.setFont(Estilo.fuente(Font.BOLD, 28));
         valor.setForeground(Estilo.TEXTO);
         JPanel tarjeta = Estilo.tarjeta(Estilo.BORDE);
         tarjeta.setLayout(new BorderLayout(0, 4));
-        tarjeta.add(Estilo.textoSecundario(titulo), BorderLayout.NORTH);
+        tarjeta.add(titulo, BorderLayout.NORTH);
         tarjeta.add(valor, BorderLayout.CENTER);
+        // La tarjeta de facturas muestra tambien el monto vendido
+        if (titulo == tituloFacturasHoy) {
+            etiquetaVentasHoy = Estilo.textoSecundario(" ");
+            tarjeta.add(etiquetaVentasHoy, BorderLayout.SOUTH);
+        }
         return tarjeta;
     }
 
@@ -195,17 +214,30 @@ public class VentanaMenuPrincipal extends VentanaBase {
 
     private void alVolverDelModulo() {
         actualizarResumen();
-        // Al volver de inventario las alertas se refrescan sin esperar la siguiente revision del hilo
+        // Al volver de un modulo las alertas se refrescan sin esperar la siguiente revision del hilo
         if (monitor != null) {
-            mostrarAlertas(sistema.getInventario().listarStockBajo());
+            try {
+                mostrarAlertas(servidor.listarStockBajo());
+            } catch (IOException e) {
+                etiquetaRevision.setText("Sin conexión con el servidor");
+            }
         }
         setVisible(true);
     }
 
+    // Los indicadores se piden al servidor, asi incluyen lo que hacen los demas usuarios
     private void actualizarResumen() {
-        valorClientes.setText(String.valueOf(sistema.getClientes().cantidad()));
-        valorProductos.setText(String.valueOf(sistema.getInventario().cantidad()));
-        valorStockBajo.setText(String.valueOf(sistema.getInventario().listarStockBajo().size()));
+        try {
+            Resumen r = servidor.obtenerResumen();
+            valorClientes.setText(String.valueOf(r.clientes()));
+            valorProductos.setText(String.valueOf(r.productos()));
+            valorStockBajo.setText(String.valueOf(r.stockBajo()));
+            valorFacturasHoy.setText(String.valueOf(r.facturasHoy()));
+            valorFacturasHoy.setToolTipText("Vendido hoy: " + Estilo.moneda(r.ventasHoy()));
+            etiquetaVentasHoy.setText(Estilo.moneda(r.ventasHoy()) + " vendidos");
+        } catch (IOException e) {
+            Estilo.error(this, e.getMessage());
+        }
     }
 
     // HU-02: cierra el menu y vuelve al inicio de sesion con los campos vacios
@@ -213,7 +245,8 @@ public class VentanaMenuPrincipal extends VentanaBase {
         if (monitor != null) {
             monitor.detener();
         }
+        servidor.cerrarSesion();
         dispose();
-        new VentanaLogin(sistema).setVisible(true);
+        new VentanaLogin().setVisible(true);
     }
 }

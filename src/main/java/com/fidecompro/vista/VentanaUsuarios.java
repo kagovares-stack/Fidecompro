@@ -1,6 +1,7 @@
 package com.fidecompro.vista;
 
-import com.fidecompro.datos.Sistema;
+import com.fidecompro.cliente.ConexionServidor;
+import com.fidecompro.excepciones.AccesoDenegadoException;
 import com.fidecompro.excepciones.DatoInvalidoException;
 import com.fidecompro.modelo.Administrador;
 import com.fidecompro.modelo.Usuario;
@@ -27,7 +28,7 @@ public class VentanaUsuarios extends VentanaModulo {
     private static final String ROL_ADMINISTRADOR = "Administrador";
     private static final String ROL_VENDEDOR = "Vendedor";
 
-    private final Sistema sistema;
+    private final ConexionServidor servidor;
     private final Usuario usuarioActual;
     private List<Usuario> usuariosMostrados = new ArrayList<>();
 
@@ -39,9 +40,9 @@ public class VentanaUsuarios extends VentanaModulo {
     private DefaultTableModel modeloTabla;
     private JTable tablaUsuarios;
 
-    public VentanaUsuarios(Sistema sistema, Usuario usuarioActual, Runnable alVolver) {
+    public VentanaUsuarios(ConexionServidor servidor, Usuario usuarioActual, Runnable alVolver) {
         super("Usuarios", alVolver);
-        this.sistema = sistema;
+        this.servidor = servidor;
         this.usuarioActual = usuarioActual;
         initComponents();
         cargarTabla();
@@ -94,7 +95,12 @@ public class VentanaUsuarios extends VentanaModulo {
     }
 
     private void cargarTabla() {
-        usuariosMostrados = new ArrayList<>(sistema.getUsuarios().getUsuarios());
+        try {
+            usuariosMostrados = new ArrayList<>(servidor.listarUsuarios());
+        } catch (AccesoDenegadoException | IOException e) {
+            Estilo.error(this, e.getMessage());
+            return;
+        }
         modeloTabla.setRowCount(0);
         for (Usuario u : usuariosMostrados) {
             modeloTabla.addRow(new Object[]{u.getNombreUsuario(), u.getNombre(), u.getRol(),
@@ -113,11 +119,11 @@ public class VentanaUsuarios extends VentanaModulo {
                 ? new Administrador(cedula, nombre, nombreUsuario, contrasena)
                 : new Vendedor(cedula, nombre, nombreUsuario, contrasena);
         try {
-            sistema.getUsuarios().agregar(nuevo);
+            servidor.crearUsuario(nuevo);
             Estilo.exito(this, "Usuario '" + nombreUsuario + "' creado como " + nuevo.getRol() + ".");
             limpiarFormulario();
             cargarTabla();
-        } catch (DatoInvalidoException e) {
+        } catch (DatoInvalidoException | AccesoDenegadoException e) {
             Estilo.aviso(this, e.getMessage());
         } catch (IOException e) {
             Estilo.error(this, "No se pudo guardar el usuario: " + e.getMessage());
@@ -136,8 +142,10 @@ public class VentanaUsuarios extends VentanaModulo {
             return;
         }
         try {
-            sistema.getUsuarios().cambiarEstado(seleccionado, !seleccionado.isActivo());
+            servidor.cambiarEstadoUsuario(seleccionado.getNombreUsuario(), !seleccionado.isActivo());
             cargarTabla();
+        } catch (DatoInvalidoException | AccesoDenegadoException e) {
+            Estilo.aviso(this, e.getMessage());
         } catch (IOException e) {
             Estilo.error(this, "No se pudo guardar el cambio: " + e.getMessage());
         }

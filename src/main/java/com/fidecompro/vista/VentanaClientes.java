@@ -1,6 +1,6 @@
 package com.fidecompro.vista;
 
-import com.fidecompro.datos.Sistema;
+import com.fidecompro.cliente.ConexionServidor;
 import com.fidecompro.excepciones.DatoInvalidoException;
 import com.fidecompro.modelo.Cliente;
 import com.fidecompro.modelo.TipoCliente;
@@ -21,7 +21,7 @@ import javax.swing.table.DefaultTableModel;
 // HU-04: registrar clientes. HU-05: buscarlos y editarlos.
 public class VentanaClientes extends VentanaModulo {
 
-    private final Sistema sistema;
+    private final ConexionServidor servidor;
     private List<Cliente> clientesMostrados = new ArrayList<>();
     private boolean editando = false;
 
@@ -36,9 +36,9 @@ public class VentanaClientes extends VentanaModulo {
     private DefaultTableModel modeloTabla;
     private JTable tablaClientes;
 
-    public VentanaClientes(Sistema sistema, Runnable alVolver) {
+    public VentanaClientes(ConexionServidor servidor, Runnable alVolver) {
         super("Clientes", alVolver);
-        this.sistema = sistema;
+        this.servidor = servidor;
         initComponents();
         cargarTabla();
     }
@@ -112,9 +112,14 @@ public class VentanaClientes extends VentanaModulo {
         setContenido(contenido);
     }
 
-    // HU-05: la busqueda filtra por cedula o nombre y ordena por nombre
+    // HU-05: la busqueda filtra por cedula o nombre y ordena por nombre (la hace el servidor)
     private void cargarTabla() {
-        clientesMostrados = sistema.getClientes().buscar(campoBuscar.getText());
+        try {
+            clientesMostrados = servidor.buscarClientes(campoBuscar.getText());
+        } catch (IOException e) {
+            Estilo.error(this, e.getMessage());
+            return;
+        }
         modeloTabla.setRowCount(0);
         for (Cliente c : clientesMostrados) {
             modeloTabla.addRow(new Object[]{c.getCedula(), c.getNombre(), c.getTelefono(),
@@ -146,10 +151,10 @@ public class VentanaClientes extends VentanaModulo {
                 (TipoCliente) comboTipo.getSelectedItem());
         try {
             if (editando) {
-                sistema.getClientes().actualizar(cliente);
+                servidor.actualizarCliente(cliente);
                 Estilo.exito(this, "Cliente '" + cliente.getNombre() + "' actualizado.");
             } else {
-                sistema.getClientes().agregar(cliente);
+                servidor.agregarCliente(cliente);
                 Estilo.exito(this, "Cliente '" + cliente.getNombre() + "' registrado.");
             }
             limpiarFormulario();

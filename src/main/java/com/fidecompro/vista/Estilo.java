@@ -1,5 +1,6 @@
 package com.fidecompro.vista;
 
+import com.fidecompro.util.Formato;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -9,8 +10,6 @@ import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
-import java.text.DecimalFormat;
-import java.text.DecimalFormatSymbols;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -251,10 +250,7 @@ public class Estilo {
     }
 
     public static String moneda(double monto) {
-        DecimalFormatSymbols simbolos = new DecimalFormatSymbols();
-        simbolos.setGroupingSeparator(' ');
-        simbolos.setDecimalSeparator(',');
-        return new DecimalFormat("₡#,##0.00", simbolos).format(monto);
+        return Formato.moneda(monto);
     }
 
     public static void exito(Component padre, String mensaje) {

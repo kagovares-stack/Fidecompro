@@ -9,7 +9,7 @@ public abstract class VentanaBase extends JFrame {
     protected VentanaBase(String titulo) {
         super("Fidecompro - " + titulo);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setSize(1200, 760);
+        setSize(1280, 760);
         setMinimumSize(new Dimension(1050, 680));
         getContentPane().setBackground(Estilo.FONDO);
         setLocationRelativeTo(null);

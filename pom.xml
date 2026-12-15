@@ -10,5 +10,18 @@
         <maven.compiler.release>23</maven.compiler.release>
         <exec.mainClass>com.fidecompro.Main</exec.mainClass>
     </properties>
+    <dependencies>
+        <!-- Driver JDBC de Java DB (Apache Derby) en modo embebido: solo el servidor lo usa -->
+        <dependency>
+            <groupId>org.apache.derby</groupId>
+            <artifactId>derby</artifactId>
+            <version>10.17.1.0</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.derby</groupId>
+            <artifactId>derbytools</artifactId>
+            <version>10.17.1.0</version>
+        </dependency>
+    </dependencies>
     <name>fidecompro</name>
 </project>

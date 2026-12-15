@@ -22,4 +22,9 @@ public class Administrador extends Usuario {
     public boolean puedeGestionarInventario() {
         return true;
     }
+
+    @Override
+    public boolean puedeVerTodasLasFacturas() {
+        return true;
+    }
 }

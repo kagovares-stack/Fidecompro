@@ -1,7 +1,8 @@
 package com.fidecompro.vista;
 
-import com.fidecompro.datos.Sistema;
+import com.fidecompro.cliente.ConexionServidor;
 import com.fidecompro.datos.Validar;
+import com.fidecompro.excepciones.AccesoDenegadoException;
 import com.fidecompro.excepciones.DatoInvalidoException;
 import com.fidecompro.excepciones.ProductoNoEncontradoException;
 import com.fidecompro.modelo.Producto;
@@ -42,7 +43,7 @@ public class VentanaProductos extends VentanaModulo {
     private static final String LIMPIEZA = "Limpieza";
     private static final String ELECTRONICO = "Electrónico";
 
-    private final Sistema sistema;
+    private final ConexionServidor servidor;
     private List<Producto> productosMostrados = new ArrayList<>();
 
     private JToggleButton botonAlimenticio;
@@ -68,9 +69,9 @@ public class VentanaProductos extends VentanaModulo {
     private JTextField campoCantidad;
     private JTextField campoNuevoPrecio;
 
-    public VentanaProductos(Sistema sistema, Runnable alVolver) {
+    public VentanaProductos(ConexionServidor servidor, Runnable alVolver) {
         super("Productos e inventario", alVolver);
-        this.sistema = sistema;
+        this.servidor = servidor;
         initComponents();
         cargarTabla();
     }
@@ -209,7 +210,12 @@ public class VentanaProductos extends VentanaModulo {
     }
 
     private void cargarTabla() {
-        productosMostrados = sistema.getInventario().getProductos();
+        try {
+            productosMostrados = servidor.listarProductos();
+        } catch (IOException e) {
+            Estilo.error(this, e.getMessage());
+            return;
+        }
         modeloTabla.setRowCount(0);
         for (Producto p : productosMostrados) {
             modeloTabla.addRow(new Object[]{p.getCodigo(), p.getNombre(), p.getTipo(), Estilo.moneda(p.getPrecio()),
@@ -255,11 +261,11 @@ public class VentanaProductos extends VentanaModulo {
     private void botonGuardarActionPerformed() {
         try {
             Producto nuevo = crearProducto();
-            sistema.getInventario().agregarProducto(nuevo);
+            servidor.agregarProducto(nuevo);
             Estilo.exito(this, "Producto '" + nuevo.getNombre() + "' registrado como " + nuevo.getTipo().toLowerCase() + ".");
             limpiarFormulario();
             cargarTabla();
-        } catch (DatoInvalidoException e) {
+        } catch (DatoInvalidoException | AccesoDenegadoException e) {
             Estilo.aviso(this, e.getMessage());
         } catch (IOException e) {
             Estilo.error(this, "No se pudo guardar el producto: " + e.getMessage());
@@ -272,12 +278,11 @@ public class VentanaProductos extends VentanaModulo {
         try {
             Validar.requerido(codigo, "Código");
             int cantidad = leerEntero(campoCantidad, "Unidades que entran");
-            sistema.getInventario().registrarEntrada(codigo, cantidad);
-            Producto p = sistema.getInventario().buscarPorCodigo(codigo);
+            Producto p = servidor.registrarEntrada(codigo, cantidad);
             Estilo.exito(this, "Se sumaron " + cantidad + " unidades a " + p.getNombre() + ". Stock actual: " + p.getStock() + ".");
             campoCantidad.setText("");
             cargarTabla();
-        } catch (ProductoNoEncontradoException | DatoInvalidoException e) {
+        } catch (ProductoNoEncontradoException | DatoInvalidoException | AccesoDenegadoException e) {
             Estilo.aviso(this, e.getMessage());
         } catch (IOException e) {
             Estilo.error(this, "No se pudo guardar la entrada: " + e.getMessage());
@@ -290,10 +295,10 @@ public class VentanaProductos extends VentanaModulo {
         try {
             Validar.requerido(codigo, "Código");
             double precio = leerDecimal(campoNuevoPrecio, "Nuevo precio");
-            sistema.getInventario().cambiarPrecio(codigo, precio);
+            servidor.cambiarPrecio(codigo, precio);
             Estilo.exito(this, "Precio de " + codigo + " actualizado a " + Estilo.moneda(precio) + ".");
             cargarTabla();
-        } catch (ProductoNoEncontradoException | DatoInvalidoException e) {
+        } catch (ProductoNoEncontradoException | DatoInvalidoException | AccesoDenegadoException e) {
             Estilo.aviso(this, e.getMessage());
         } catch (IOException e) {
             Estilo.error(this, "No se pudo guardar el precio: " + e.getMessage());
